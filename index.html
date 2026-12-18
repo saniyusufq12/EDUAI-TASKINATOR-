@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EDUAI TASKINATOR</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;background:#FFF7F0;color:#1e1e1e}
+.wrap{max-width:820px;margin:0 auto;padding:16px}
+header{background:#7C2D12;color:#fff;padding:18px;border-radius:16px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;opacity:.9;font-size:13px}
+.card{background:#fff;padding:16px;border-radius:14px;margin:14px 0;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+input,select,textarea{width:100%;padding:11px;border:1px solid #ddd;border-radius:10px;margin:6px 0;font-size:15px}
+button{padding:11px 16px;border:0;border-radius:10px;background:#EA580C;color:#fff;font-weight:700;cursor:pointer}
+button.secondary{background:#eee;color:#333}
+button.danger{background:#fee;color:#c00}
+.flex{display:flex;gap:8px;flex-wrap:wrap}
+.flex>*{flex:1}
+.badge{font-size:11px;padding:4px 8px;border-radius:99px;background:#FFE8D6}
+.badge.done{background:#DCFCE7;color:#166534}
+.badge.partly{background:#FEF9C3;color:#854D0E}
+.list-item{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #eee;border-radius:10px;margin:6px 0;cursor:pointer}
+.list-item.active{border-color:#EA580C;background:#FFF7ED}
+.task{border:1px solid #eee;border-radius:12px;padding:12px;margin:8px 0}
+.task.done{border-color:#22C55E;background:#F0FDF4}
+.task.partly{border-color:#EAB308;background:#FFFBEB}
+.task b{font-size:16px}
+.task small{color:#666}
+.progress{height:12px;background:#FFE8D6;border-radius:99px;overflow:hidden}
+.fill{height:100%;background:#EA580C;transition:.3s}
+.hidden{display:none}
+.top-actions{display:flex;gap:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>✅ EDUAI TASKINATOR</h1><p>EDUAI INNOVATION TEAM • Plan • Remind • Done</p></div>
+  <div id="userBox"></div>
+</header>
+
+<!-- AUTH -->
+<div id="authCard" class="card">
+  <h2 id="authTitle">Login to TASKINATOR</h2>
+  <input id="authName" placeholder="Full Name (for Register)">
+  <input id="authEmail" placeholder="Email">
+  <input id="authPass" type="password" placeholder="Password">
+  <div class="flex">
+    <button onclick="doRegister()">Register</button>
+    <button onclick="doLogin()" style="background:#7C2D12">Login</button>
+  </div>
+  <p style="font-size:13px;color:#666">Demo: Register once, then login. Data is saved per account on this device. Click "Enable Notifications" to allow alarm.</p>
+  <button class="secondary" onclick="askNotify()">🔔 Enable Notifications & Sound</button>
+  <p id="authMsg" style="color:#c00"></p>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between"><b id="welcome"></b><span id="progressText"></span></div>
+    <div class="progress" style="margin-top:8px"><div class="fill" id="fill"></div></div>
+    <div class="flex" style="margin-top:10px">
+      <button onclick="askNotify()">🔔 Enable Alarm</button>
+      <button class="secondary" onclick="doLogout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>📂 My Lists</h3>
+    <div class="flex"><input id="newListName" placeholder="New list name... e.g. HerSkill Connect"><button onclick="createList()">+ Create List</button></div>
+    <div id="lists"></div>
+  </div>
+
+  <div class="card">
+    <h3>➕ Add / Edit Task - <span id="currentListName"></span></h3>
+    <input id="taskTitle" placeholder="Task title... e.g. Interview 20 young women">
+    <textarea id="taskNote" placeholder="Notes (optional)"></textarea>
+    <div class="flex">
+      <div><label>Date</label><input id="taskDate" type="date"></div>
+      <div><label>Time</label><input id="taskTime" type="time"></div>
+    </div>
+    <div class="flex">
+      <div><label>Repeat</label>
+        <select id="taskRepeat"><option value="none">No Repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+      </div>
+      <div><label>Status</label>
+        <select id="taskStatus"><option value="not">Not Started</option><option value="partly">Partly Done</option><option value="done">Completely Done</option></select>
+      </div>
+    </div>
+    <input type="hidden" id="editId">
+    <div class="flex"><button id="saveBtn" onclick="saveTask()">Save Task</button><button class="secondary" onclick="cancelEdit()">Cancel Edit</button></div>
+  </div>
+
+  <div class="card">
+    <h3>📋 Tasks</h3>
+    <div class="flex">
+      <select id="filterStatus" onchange="render()"><option value="all">All Status</option><option value="not">Not Started</option><option value="partly">Partly Done</option><option value="done">Completely Done</option></select>
+      <select id="filterRepeat" onchange="render()"><option value="all">All Repeats</option><option value="none">No Repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+    </div>
+    <div id="tasks"></div>
+  </div>
+</div>
+</div>
+
+<script>
+// --- Simple hash for password (demo secure, for real server use bcrypt on backend) ---
+async function hash(str){ const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+function getUsers(){ return JSON.parse(localStorage.getItem('taskinator_users')||'{}'); }
+function saveUsers(u){ localStorage.setItem('taskinator_users', JSON.stringify(u)); }
+function getData(email){ return JSON.parse(localStorage.getItem('taskinator_data_'+email)||'{"lists":[],"tasks":[]}'); }
+function saveData(email,d){ localStorage.setItem('taskinator_data_'+email, JSON.stringify(d)); }
+let currentUser = localStorage.getItem('taskinator_session');
+let currentListId = null;
+
+async function doRegister(){
+  const name=document.getElementById('authName').value.trim(), email=document.getElementById('authEmail').value.trim().toLowerCase(), pass=document.getElementById('authPass').value;
+  if(!name||!email||!pass) return showMsg('Fill name, email and password');
+  let users=getUsers(); if(users[email]) return showMsg('Account exists, please Login');
+  users[email]={name, pass:await hash(pass)}; saveUsers(users);
+  saveData(email,{lists:[{id:Date.now(), name:'HerSkill Connect'}], tasks:[]});
+  showMsg('Registered! Now click Login', 'green'); 
+}
+async function doLogin(){
+  const email=document.getElementById('authEmail').value.trim().toLowerCase(), pass=document.getElementById('authPass').value;
+  let users=getUsers(); if(!users[email]) return showMsg('No account. Register first.');
+  if(users[email].pass!==await hash(pass)) return showMsg('Wrong password');
+  currentUser=email; localStorage.setItem('taskinator_session', email); initApp();
+}
+function doLogout(){ localStorage.removeItem('taskinator_session'); location.reload(); }
+function showMsg(m,c='red'){ const el=document.getElementById('authMsg'); el.style.color=c; el.textContent=m; }
+
+function initApp(){
+  if(!currentUser) return;
+  document.getElementById('authCard').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  const users=getUsers(); document.getElementById('welcome').textContent='Hi, '+users[currentUser].name;
+  document.getElementById('userBox').innerHTML=`<span class="badge">${currentUser}</span>`;
+  let d=getData(currentUser); if(!currentListId && d.lists.length) currentListId=d.lists[0].id;
+  render();
+}
+function createList(){
+  const name=document.getElementById('newListName').value.trim(); if(!name) return;
+  let d=getData(currentUser); const id=Date.now(); d.lists.push({id,name}); saveData(currentUser,d); currentListId=id; document.getElementById('newListName').value=''; render();
+}
+function renameList(id){
+  const nv=prompt('New list name:'); if(!nv) return; let d=getData(currentUser); d.lists.find(l=>l.id===id).name=nv; saveData(currentUser,d); render();
+}
+function deleteList(id){
+  if(!confirm('Delete this list and its tasks?')) return; let d=getData(currentUser); d.lists=d.lists.filter(l=>l.id!==id); d.tasks=d.tasks.filter(t=>t.listId!==id); saveData(currentUser,d); currentListId=d.lists[0]?.id||null; render();
+}
+function saveTask(){
+  const title=document.getElementById('taskTitle').value.trim(); if(!title||!currentListId) return alert('Enter task and select a list');
+  let d=getData(currentUser); const editId=document.getElementById('editId').value;
+  const obj={ title, note:document.getElementById('taskNote').value, date:document.getElementById('taskDate').value, time:document.getElementById('taskTime').value, repeat:document.getElementById('taskRepeat').value, status:document.getElementById('taskStatus').value, listId:currentListId };
+  if(editId){ const t=d.tasks.find(x=>x.id==editId); Object.assign(t,obj); } else { d.tasks.push({id:Date.now(), ...obj}); }
+  saveData(currentUser,d); cancelEdit(); render();
+}
+function editTask(id){ let d=getData(currentUser); const t=d.tasks.find(x=>x.id===id); document.getElementById('taskTitle').value=t.title; document.getElementById('taskNote').value=t.note||''; document.getElementById('taskDate').value=t.date||''; document.getElementById('taskTime').value=t.time||''; document.getElementById('taskRepeat').value=t.repeat; document.getElementById('taskStatus').value=t.status; document.getElementById('editId').value=id; document.getElementById('saveBtn').textContent='Update Task'; window.scrollTo({top:0,behavior:'smooth'}); }
+function cancelEdit(){ document.getElementById('editId').value=''; document.getElementById('taskTitle').value=''; document.getElementById('taskNote').value=''; document.getElementById('saveBtn').textContent='Save Task'; }
+function setStatus(id,status){ let d=getData(currentUser); d.tasks.find(x=>x.id===id).status=status; saveData(currentUser,d); render(); }
+function deleteTask(id){ if(!confirm('Delete task?')) return; let d=getData(currentUser); d.tasks=d.tasks.filter(x=>x.id!==id); saveData(currentUser,d); render(); }
+function statusLabel(s){ return s==='done'?'✅ Completely Done':s==='partly'?'🟡 Partly Done':'⚪ Not Started'; }
+function render(){
+  if(!currentUser) return; let d=getData(currentUser);
+  document.getElementById('currentListName').textContent=d.lists.find(l=>l.id===currentListId)?.name||'No List';
+  document.getElementById('lists').innerHTML=d.lists.map(l=>`<div class="list-item ${l.id===currentListId?'active':''}" onclick="selectList(${l.id})"><b>${l.name}</b><span><button class="secondary" onclick="event.stopPropagation();renameList(${l.id})">Rename</button> <button class="danger" onclick="event.stopPropagation();deleteList(${l.id})">Delete</button></span></div>`).join('')||'No lists yet';
+  let tasks=d.tasks.filter(t=>t.listId===currentListId);
+  const fs=document.getElementById('filterStatus').value, fr=document.getElementById('filterRepeat').value;
+  if(fs!=='all') tasks=tasks.filter(t=>t.status===fs); if(fr!=='all') tasks=tasks.filter(t=>t.repeat===fr);
+  const doneCount=d.tasks.filter(t=>t.status==='done').length, total=d.tasks.length, pct=total?Math.round(doneCount/total*100):0;
+  document.getElementById('progressText').textContent=`${doneCount}/${total} done • ${pct}%`; document.getElementById('fill').style.width=pct+'%';
+  document.getElementById('tasks').innerHTML=tasks.map(t=>`
+    <div class="task ${t.status==='done'?'done':t.status==='partly'?'partly':''}">
+      <div style="display:flex;justify-content:space-between"><b>${t.title}</b><span class="badge ${t.status==='done'?'done':t.status==='partly'?'partly':''}">${statusLabel(t.status)}</span></div>
+      <small>${t.date||'No date'} ${t.time||''} • Repeat: ${t.repeat} ${t.note? '• '+t.note : ''}</small><br>
+      <div class="flex" style="margin-top:8px">
+        <select onchange="setStatus(${t.id},this.value)"><option value="not" ${t.status==='not'?'selected':''}>Not Started</option><option value="partly" ${t.status==='partly'?'selected':''}>Partly Done</option><option value="done" ${t.status==='done'?'selected':''}>Completely Done</option></select>
+        <button class="secondary" onclick="editTask(${t.id})">Edit</button>
+        <button class="danger" onclick="deleteTask(${t.id})">Delete</button>
+      </div>
+    </div>`).join('')||'<p>No tasks in this list. Add one above.</p>';
+}
+function selectList(id){ currentListId=id; render(); }
+function askNotify(){ if('Notification' in window) Notification.requestPermission(); alert('Notifications enabled! Keep this tab open for alarm to ring.'); }
+
+// --- ALARM / RING ---
+function ring(){
+  // Beep sound
+  try{ const ctx=new (window.AudioContext||window.webkitAudioContext)(); const o=ctx.createOscillator(); const g=ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value=880; o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+1.5); setTimeout(()=>o.stop(),1500); }catch(e){}
+  if('Notification' in window && Notification.permission==='granted') new Notification('⏰ TASKINATOR - Task Due!', {body:'It is time for your task. Open TASKINATOR to check.'});
+}
+function checkAlarms(){
+  if(!currentUser) return; let d=getData(currentUser); const now=new Date();
+  d.tasks.forEach(t=>{
+    if(t.status==='done' || !t.date || !t.time) return;
+    const due=new Date(t.date+'T'+t.time); const diff=Math.abs(now-due);
+    if(diff<60000 && !t._notified){ t._notified=true; ring(); alert('⏰ TASK DUE: '+t.title+'\n'+t.date+' '+t.time); 
+      // Handle repeat: reschedule
+      if(t.repeat==='daily') { const nd=new Date(due); nd.setDate(nd.getDate()+1); t.date=nd.toISOString().slice(0,10); t._notified=false; }
+      if(t.repeat==='weekly') { const nd=new Date(due); nd.setDate(nd.getDate()+7); t.date=nd.toISOString().slice(0,10); t._notified=false; }
+      if(t.repeat==='monthly') { const nd=new Date(due); nd.setMonth(nd.getMonth()+1); t.date=nd.toISOString().slice(0,10); t._notified=false; }
+      if(t.repeat==='none') t._notified=true;
+      saveData(currentUser,d); render();
+    }
+  });
+}
+setInterval(checkAlarms, 30000);
+if(currentUser) initApp();
+</script>
+</body>
+</html>
