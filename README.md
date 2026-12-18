@@ -16,10 +16,6 @@ What It Does
 - Progress bar for all tasks
 - Built with HTML + CSS + JavaScript
 
-🧪 Test Account for Reviewers
-**Email:** 
-**Password:** test1234
-
 🚀 How To Run Locally
 1. Download `index.html`
 2. Open it in any browser (Chrome recommended)
